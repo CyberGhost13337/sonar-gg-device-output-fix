@@ -177,16 +177,39 @@ foreach ($item in @(
     $instruction::Create($op::And),
     $instruction::Create($op::Brfalse_S,$chatInvalid)
 )) { $chatBody.Insert($index++,$item) }
-# Read a user-selected step for the native Media shortcuts. Keep the action and overlay path.
-$volumeHandler = $module.GetTypes() | Where-Object FullName -eq 'SoundStage.Services.EventActionHandlers.Volume.VolumeActionHandler'
-$change = @($volumeHandler.Methods | Where-Object { $_.Name -eq 'SetClassicVolume' -and $_.MethodSig.Params.Count -eq 3 })
-if ($change.Count -ne 1 -or $change[0].MethodSig.Params[2].ElementType -ne 'R4') { throw 'Unexpected classic volume action.' }
-$change = $change[0]
+# Route the relative volume shortcuts through one step, leaving the volume actions themselves intact.
+$actions = $module.GetTypes() | Where-Object FullName -eq 'SoundStage.Services.EventActionHandlers.EventActionHandlerService'
+$shortcuts = @($actions.Methods | Where-Object Name -eq 'KeyboardShortcutEventHandler')
+if ($shortcuts.Count -ne 1 -or !$shortcuts[0].HasBody) { throw 'Unexpected keyboard shortcut handler.' }
+$body = $shortcuts[0].Body
+$expectedCalls = @{
+    SetClassicMasterVolume = 2
+    SetClassicVolume = 10
+    AdjustStreamMasterVolume = 4
+    AdjustStreamVolume = 20
+}
+$counts = @{}
+$stepArguments = @(
+    for ($index = 1; $index -lt $body.Instructions.Count; $index++) {
+        $call = $body.Instructions[$index]
+        if ($call.OpCode.Code -ne 'Callvirt' -or !$expectedCalls.ContainsKey([string]$call.Operand.Name)) { continue }
+        $name = [string]$call.Operand.Name
+        $argument = $body.Instructions[$index-1]
+        if ($argument.OpCode.Code -ne 'Ldc_R4' -or [Math]::Abs([single]$argument.Operand) -ne [single]0.05) {
+            throw "Unexpected shortcut step for $name."
+        }
+        $counts[$name]++
+        $argument
+    }
+)
+foreach ($name in $expectedCalls.Keys) {
+    if ($counts[$name] -ne $expectedCalls[$name]) { throw "Unexpected shortcut count for $name." }
+}
 
 $intRef = [dnlib.DotNet.TypeRefUser]::new($module,'System','Int32',$fileType.ResolutionScope)
 $intByRef = [dnlib.DotNet.ByRefSig]::new($module.CorLibTypes.Int32)
 $tryParse = [dnlib.DotNet.MemberRefUser]::new($module,'TryParse',[dnlib.DotNet.MethodSig]::CreateStatic($module.CorLibTypes.Boolean,$module.CorLibTypes.String,$intByRef),$intRef)
-$stepMethod = [dnlib.DotNet.MethodDefUser]::new('GetMediaShortcutStep',[dnlib.DotNet.MethodSig]::CreateStatic($module.CorLibTypes.Single,$module.CorLibTypes.Single))
+$stepMethod = [dnlib.DotNet.MethodDefUser]::new('GetVolumeShortcutStep',[dnlib.DotNet.MethodSig]::CreateStatic($module.CorLibTypes.Single,$module.CorLibTypes.Single))
 $stepMethod.Attributes = [dnlib.DotNet.MethodAttributes]'Private, Static, HideBySig'
 $stepMethod.Body = [dnlib.DotNet.Emit.CilBody]::new()
 $stepMethod.Body.InitLocals = $true
@@ -244,19 +267,13 @@ foreach ($handlerSpec in @(
     $handler.CatchType = [dnlib.DotNet.TypeRefUser]::new($module,$handlerSpec.Namespace,$handlerSpec.Name,$fileType.ResolutionScope)
     $stepMethod.Body.ExceptionHandlers.Add($handler)
 }
-$volumeHandler.Methods.Add($stepMethod)
+$actions.Methods.Add($stepMethod)
 
-$changeBody = $change.Body.Instructions
-$entry = $changeBody[0]
-$prefix = @(
-    $instruction::Create($op::Ldarg_1),
-    $instruction::Create($op::Brtrue_S,$entry),
-    $instruction::Create($op::Ldarg_2),
-    $instruction::Create($op::Ldc_I4_5),
-    $instruction::Create($op::Bne_Un_S,$entry),
-    $instruction::Create($op::Ldarg_3),
-    $instruction::Create($op::Call,[dnlib.DotNet.IMethod]$stepMethod),
-    $instruction::Create($op::Starg_S,$change.Parameters[3])
-)
-for ($index = 0; $index -lt $prefix.Count; $index++) { $changeBody.Insert($index,$prefix[$index]) }
+# Insert the step lookup directly after the signed stock step at every keyboard shortcut call.
+$body.SimplifyBranches()
+foreach ($argument in $stepArguments) {
+    $index = $body.Instructions.IndexOf($argument) + 1
+    $body.Instructions.Insert($index,$instruction::Create($op::Call,[dnlib.DotNet.IMethod]$stepMethod))
+}
+$body.OptimizeBranches()
 $module.Write($OutputDll)

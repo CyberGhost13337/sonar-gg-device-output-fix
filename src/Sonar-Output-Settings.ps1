@@ -45,4 +45,4 @@ try {
     throw
 }
 
-[pscustomobject]@{ PlaybackOutput = $choice; MediaShortcutStep = $Step }
+[pscustomobject]@{ PlaybackOutput = $choice; VolumeShortcutStep = $Step }

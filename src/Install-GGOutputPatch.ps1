@@ -78,7 +78,7 @@ $wanted = if ($Restore) { $metadata.OriginalHash } else { $metadata.PatchedHash 
 if ($current -eq $wanted) { return (Start-SonarAndCheck) }
 $rollbackFile = $metadata.Backup
 $rollbackHash = $metadata.OriginalHash
-if (!$Restore -and $metadata.PreviousPatch -and $current -eq $metadata.PreviousPatchHash) {
+if ($metadata.PreviousPatch -and $current -eq $metadata.PreviousPatchHash) {
     if ((Get-FileHash -LiteralPath $metadata.PreviousPatch).Hash -ne $metadata.PreviousPatchHash) { throw 'The previous patch backup is invalid.' }
     $expected = $metadata.PreviousPatchHash
     $rollbackFile = $metadata.PreviousPatch

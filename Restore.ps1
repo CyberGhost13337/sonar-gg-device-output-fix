@@ -1,5 +1,6 @@
+param([string]$SettingsDirectory = (Join-Path $env:LOCALAPPDATA 'SonarOutputSettings'))
 $ErrorActionPreference = 'Stop'
-$settings = Join-Path $env:LOCALAPPDATA 'SonarOutputSettings'
+$settings = [IO.Path]::GetFullPath($SettingsDirectory)
 $deployer = Join-Path $settings 'Install-GGOutputPatch.ps1'
 if (!(Test-Path -LiteralPath $deployer)) { throw 'The Sonar patch is not installed for this Windows user.' }
 $failures = @()

@@ -38,7 +38,7 @@ internal sealed class OutputSettingsForm : Form
         output.SetBounds(315, 20, 112, 30);
         output.TabIndex = 1;
 
-        var stepLabel = new Label { Text = "&Media shortcut step (percentage points)", AutoSize = true, Location = new Point(20, 70), TabIndex = 2 };
+        var stepLabel = new Label { Text = "&Volume shortcut step (percentage points)", AutoSize = true, Location = new Point(20, 70), TabIndex = 2 };
         step.Minimum = 1;
         step.Maximum = 20;
         step.SetBounds(315, 66, 112, 30);
@@ -76,7 +76,7 @@ internal sealed class OutputSettingsForm : Form
     {
         status.Text = IsPatchActive()
             ? (saved ? "Settings saved." : "")
-            : "The GG patch is inactive. See Update-and-Restore.md.";
+            : "The GG patch is inactive. See the installation guide.";
     }
 
     private async void Save(object sender, EventArgs args)

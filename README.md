@@ -1,6 +1,6 @@
 # Sonar GG Device Output Fix
 
-Choose Gaming, Chat, Media, or Aux as the Windows playback output for SteelSeries Sonar Classic. Sonar reads the choice when it starts. You can also set the Media shortcut increment from 1 to 20 percentage points.
+Choose Gaming, Chat, Media, or Aux as the Windows playback output for SteelSeries Sonar Classic. Sonar reads the choice when it starts. You can also set a shared volume shortcut step from 1 to 20 percentage points.
 
 ## Compatibility
 
@@ -18,7 +18,7 @@ The original mixer can show this warning when Media is the Windows playback defa
 
 ### Sonar Output Settings
 
-Select a Sonar output and set how much each Media volume shortcut changes the volume.
+Select a Sonar output and set a shared step for the Sonar volume shortcuts.
 
 ![Sonar Output Settings with Media selected and a two-point shortcut increment](docs/sonar-output-settings.png)
 
@@ -32,13 +32,17 @@ Select a Sonar output and set how much each Media volume shortcut changes the vo
 pwsh -NoProfile -ExecutionPolicy Bypass -File .\Install.ps1 -DnlibPath "C:\path\to\dnlib.dll"
 ~~~
 
-4. Open **Sonar Output Settings** from Start. Choose an output, set the Media shortcut increment, and select **Apply**. The defaults are Media and 2 points.
+4. Open **Sonar Output Settings** from Start. Choose an output, set the volume shortcut step, and select **Apply**. The defaults are Media and 2 points.
 
 ## Shortcuts
 
-In GG, open **Sonar > Mixer > Media** and assign keys for volume up, volume down, and mute.
+In GG, open **Sonar > Mixer** and assign the volume shortcuts for the channels you use.
 
-The custom increment applies to Sonar's native Media volume shortcuts in Classic mode. Windows volume keys control the active Windows default. Sonar Mic is an input, and Stream mode has its own routing.
+The same step applies to Master, Game, Chat, Media, Aux, and Mic, including the Stream and Monitor shortcuts. Windows volume keys use the Windows volume step.
+
+## Update the patch
+
+Close Sonar Output Settings and rerun the installation command from the updated project. Your saved output and volume step carry over.
 
 ## After a GG update
 
