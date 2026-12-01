@@ -1,0 +1,9 @@
+*.dll
+*.exe
+*.pdb
+*.tmp
+patch-info.json
+playback-output.txt
+use-media.flag
+volume-step.txt
+*.asar
