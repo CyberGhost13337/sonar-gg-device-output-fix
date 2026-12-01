@@ -8,6 +8,20 @@ Tested against **SteelSeries GG 124.0.0.0** and **Sonar 1.107.0.0** on Windows. 
 
 The mixer checks for a valid Sonar playback default and also checks the communications and microphone defaults. With this patch, its playback check accepts any of the four Classic outputs.
 
+## Screenshots
+
+### GG mixer warning
+
+The original mixer can show this warning when Media is the Windows playback default.
+
+![GG Sonar mixer showing the default audio devices warning](docs/gg-mixer-warning.png)
+
+### Sonar Output Settings
+
+Select a Sonar output and set how much each Media volume shortcut changes the volume.
+
+![Sonar Output Settings with Media selected and a two-point shortcut increment](docs/sonar-output-settings.png)
+
 ## Install
 
 1. Start SteelSeries GG and enable Sonar in Classic mode.
