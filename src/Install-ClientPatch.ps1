@@ -1,31 +1,43 @@
 param(
     [Parameter(Mandatory)][string]$StateDirectory,
-    [switch]$Restore
+    [switch]$Restore,
+    [switch]$Check
 )
 $ErrorActionPreference = 'Stop'
 $gg = Join-Path $env:ProgramFiles 'SteelSeries\GG'
 $target = Join-Path $gg 'resources\app.asar'
 $client = Join-Path $gg 'SteelSeriesGGClient.exe'
-$backup = Join-Path $StateDirectory 'app.original.asar'
-$patched = Join-Path $StateDirectory 'app.patched.asar'
-$stockHash = '4ACFFAF1380DECE537DBE09551EF7C32C21D4A7C5C7802C0AA14FB364C0F9AC1'
-$current = (Get-FileHash -LiteralPath $target).Hash
+$version = (Get-Item -LiteralPath (Join-Path $gg 'SteelSeriesGG.exe')).VersionInfo.ProductVersion
+$builds = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'supported-builds.json') -Raw | ConvertFrom-Json -AsHashtable
+$build = $builds[$version]
+if (!$build) { throw "SteelSeries GG $version is not supported." }
+$stockHash = $build.clientArchiveSha256
+$backup = Join-Path $StateDirectory "app.original-$version.asar"
+$patched = Join-Path $StateDirectory "app.patched-$version.asar"
+$legacyBackup = Join-Path $StateDirectory 'app.original.asar'
+if (!(Test-Path -LiteralPath $backup) -and (Test-Path -LiteralPath $legacyBackup) -and
+    (Get-FileHash -LiteralPath $legacyBackup).Hash -eq $stockHash) {
+    $backup = $legacyBackup
+    $patched = Join-Path $StateDirectory 'app.patched.asar'
+}
 
-if ($Restore -and $current -eq $stockHash) { return }
-if (!$Restore -and $current -eq $stockHash -and !(Test-Path -LiteralPath $backup)) {
-    Copy-Item -LiteralPath $target -Destination $backup
-}
-if (!(Test-Path -LiteralPath $backup) -or (Get-FileHash -LiteralPath $backup).Hash -ne $stockHash) {
-    throw 'This GG client archive does not match the supported build.'
-}
-if (!$Restore -and $current -eq $stockHash) {
+$current = (Get-FileHash -LiteralPath $target).Hash
+if ($current -eq $stockHash) {
+    if ($Restore) { return }
+    if ((Test-Path -LiteralPath $backup) -and (Get-FileHash -LiteralPath $backup).Hash -ne $stockHash) {
+        throw 'The GG client backup does not match this build.'
+    }
+    if ($Check) { return }
+    if (!(Test-Path -LiteralPath $backup)) { Copy-Item -LiteralPath $target -Destination $backup }
     & (Join-Path $PSScriptRoot 'Build-ClientPatch.ps1') -InputArchive $backup -OutputArchive $patched
-}
-if (!(Test-Path -LiteralPath $patched)) { throw 'The patched GG client archive is missing.' }
-$changedHash = (Get-FileHash -LiteralPath $patched).Hash
-if (!$Restore -and $current -eq $changedHash) { return }
-if ((!$Restore -and $current -ne $stockHash) -or ($Restore -and $current -ne $changedHash)) {
-    throw 'GG installed a different client archive. Leave it in place until a compatible build is ready.'
+    $changedHash = (Get-FileHash -LiteralPath $patched).Hash
+} else {
+    if (!(Test-Path -LiteralPath $backup) -or (Get-FileHash -LiteralPath $backup).Hash -ne $stockHash -or
+        !(Test-Path -LiteralPath $patched) -or (Get-FileHash -LiteralPath $patched).Hash -ne $current) {
+        throw 'The installed mixer archive does not match the current GG build. Repair the GG installation first.'
+    }
+    if (!$Restore) { return }
+    $changedHash = $current
 }
 
 function Set-ClientArchive([string]$source, [string]$expected, [string]$wanted) {
@@ -42,6 +54,7 @@ try {
     try { $hash = [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '') } finally { $sha.Dispose() }
     if ($hash -ne 'NEXT_HASH') { exit 12 }
     [IO.File]::WriteAllBytes($temp, $bytes)
+    [IO.File]::SetLastWriteTimeUtc($temp,[IO.File]::GetLastWriteTimeUtc($target))
     for ($attempt = 0; $attempt -lt 4; $attempt++) {
         $clients = Get-Process -Name SteelSeriesGGClient -ErrorAction SilentlyContinue | Where-Object Path -eq $client
         foreach ($process in $clients) {

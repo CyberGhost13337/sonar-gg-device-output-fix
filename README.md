@@ -4,7 +4,7 @@ Choose Gaming, Chat, Media, or Aux as the Windows playback output for SteelSerie
 
 ## Compatibility
 
-Tested against **SteelSeries GG 124.0.0.0** and **Sonar 1.107.0.0** on Windows. The installer checks the exact original file hashes before replacing them. It builds the two patched files from your local GG installation and keeps the originals in the settings folder.
+Tested on Windows with **SteelSeries GG 124.0.0.0 / Sonar 1.107.0.0** and **GG 125.0.0.0 / Sonar 1.108.0.0**. The installer checks the exact original file hashes before replacing them. It builds the two patched files from your local GG installation and keeps the originals in the settings folder.
 
 The mixer checks for a valid Sonar playback default and also checks the communications and microphone defaults. With this patch, its playback check accepts any of the four Classic outputs.
 
@@ -48,7 +48,7 @@ Close Sonar Output Settings and rerun the installation command from the updated 
 
 If a GG update restores the original files from the supported build, rerun the installation command. The settings window reports when its Sonar DLL patch is inactive. The settings folder at **%LOCALAPPDATA%\SonarOutputSettings** retains your choices and backups.
 
-If the installer reports a different build, wait for a patch that supports it. You can select Media under **Windows Settings > System > Sound > Output** for the current session.
+The patch keeps the original file modification times so a GG update can replace its files. If a GG update leaves a mismatched Sonar DLL or mixer archive, repair the installed GG version with its official installer before reapplying the patch.
 
 ## Restore GG
 

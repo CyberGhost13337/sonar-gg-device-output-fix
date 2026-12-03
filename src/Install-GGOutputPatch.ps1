@@ -10,6 +10,11 @@ Add-Type -Path (Join-Path $root 'AudioBridge.cs')
 $patchPath = Join-Path $root 'SoundStage.Services.patched.dll'
 if ((Get-FileHash -LiteralPath $metadata.Backup).Hash -ne $metadata.OriginalHash) { throw 'The original backup is invalid.' }
 if ((Get-FileHash -LiteralPath $patchPath).Hash -ne $metadata.PatchedHash) { throw 'The staged patch is invalid.' }
+$sonarVersion = [version](Get-Item -LiteralPath $sonarExe).VersionInfo.ProductVersion
+if ([Reflection.AssemblyName]::GetAssemblyName($metadata.Backup).Version -ne $sonarVersion -or
+    [Reflection.AssemblyName]::GetAssemblyName($patchPath).Version -ne $sonarVersion) {
+    throw 'The prepared Sonar files do not match the installed Sonar executable.'
+}
 
 function Write-BinaryWithElevation([string]$source, [string]$oldHash, [string]$newHash) {
     $source64 = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($source))
@@ -26,6 +31,7 @@ try {
     try { $hash = [BitConverter]::ToString($hasher.ComputeHash($bytes)).Replace('-', '') } finally { $hasher.Dispose() }
     if ($hash -ne 'EXPECTED_NEW_HASH') { exit 23 }
     [IO.File]::WriteAllBytes($staged, $bytes)
+    [IO.File]::SetLastWriteTimeUtc($staged,[IO.File]::GetLastWriteTimeUtc($target))
     $expectedExe = Join-Path (Split-Path $target -Parent) 'SteelSeriesSonar.exe'
     for ($attempt = 0; $attempt -lt 4; $attempt++) {
         Get-Process -Name SteelSeriesSonar -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $expectedExe } | ForEach-Object {

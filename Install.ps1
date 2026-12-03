@@ -7,34 +7,42 @@ if ($PSVersionTable.PSVersion.Major -lt 7 -or !$IsWindows) { throw 'Run this scr
 
 $source = Join-Path $PSScriptRoot 'src'
 $settings = [IO.Path]::GetFullPath($SettingsDirectory)
-$dll = Join-Path $env:ProgramFiles 'SteelSeries\GG\apps\sonar\SoundStage.Services.dll'
+$gg = Join-Path $env:ProgramFiles 'SteelSeries\GG'
+$version = (Get-Item -LiteralPath (Join-Path $gg 'SteelSeriesGG.exe')).VersionInfo.ProductVersion
+$builds = Get-Content -LiteralPath (Join-Path $source 'supported-builds.json') -Raw | ConvertFrom-Json -AsHashtable
+$build = $builds[$version]
+$sonar = Join-Path $gg 'apps\sonar\SteelSeriesSonar.exe'
+if (!$build -or (Get-Item -LiteralPath $sonar).VersionInfo.ProductVersion -ne $build.sonarVersion) {
+    throw "SteelSeries GG $version and its installed Sonar build are not a supported pair."
+}
+$dll = Join-Path (Split-Path $sonar -Parent) 'SoundStage.Services.dll'
 $metadataPath = Join-Path $settings 'patch-info.json'
 $currentHash = (Get-FileHash -LiteralPath $dll).Hash
-$supportedHash = (Get-Content -LiteralPath (Join-Path $source 'supported-sha256.txt') -Raw).Trim()
+$supportedHash = $build.sonarDllSha256
 $metadata = if (Test-Path -LiteralPath $metadataPath) {
     Get-Content -LiteralPath $metadataPath -Raw | ConvertFrom-Json
 }
-$knownPatch = $metadata -and ($currentHash -eq $metadata.PatchedHash -or $currentHash -eq $metadata.PreviousPatchHash)
+$matchingMetadata = $metadata -and $metadata.OriginalHash -eq $supportedHash
+$knownPatch = $matchingMetadata -and ($currentHash -eq $metadata.PatchedHash -or $currentHash -eq $metadata.PreviousPatchHash)
 if (!$knownPatch -and $currentHash -ne $supportedHash) {
-    throw 'This Sonar DLL does not match the supported SteelSeries build. Check the README before proceeding.'
+    throw 'The installed Sonar DLL does not match the current GG build. Repair the GG installation first.'
 }
 
-$archive = Join-Path $env:ProgramFiles 'SteelSeries\GG\resources\app.asar'
-$archiveHash = (Get-FileHash -LiteralPath $archive).Hash
-$preparedArchive = Join-Path $settings 'app.patched.asar'
-$archiveMatches = $archiveHash -eq '4ACFFAF1380DECE537DBE09551EF7C32C21D4A7C5C7802C0AA14FB364C0F9AC1'
-if (!$archiveMatches -and (!(Test-Path -LiteralPath $preparedArchive) -or (Get-FileHash -LiteralPath $preparedArchive).Hash -ne $archiveHash)) {
-    throw 'The GG client archive does not match the supported build.'
-}
+$clientInstaller = Join-Path $source 'Install-ClientPatch.ps1'
+& $clientInstaller -StateDirectory $settings -Check
 
 $null = New-Item -Path $settings -ItemType Directory -Force
 $builder = Join-Path $source 'Build-Patch.ps1'
 $builderHash = (Get-FileHash -LiteralPath $builder).Hash
 $stage = Join-Path $settings 'SoundStage.Services.patched.dll'
-$cached = $metadata -and $metadata.BuilderHash -eq $builderHash -and
+$cached = $matchingMetadata -and $metadata.BuilderHash -eq $builderHash -and
     (Test-Path -LiteralPath $stage) -and (Get-FileHash -LiteralPath $stage).Hash -eq $metadata.PatchedHash
 if (!$cached) {
-    $backup = if ($metadata.Backup) { $metadata.Backup } else { Join-Path $settings 'SoundStage.Services.original.dll' }
+    $backup = if ($matchingMetadata -and $metadata.Backup) {
+        $metadata.Backup
+    } else {
+        Join-Path $settings "SoundStage.Services.original-$($build.sonarVersion).dll"
+    }
     if (!(Test-Path -LiteralPath $backup) -and $currentHash -eq $supportedHash) {
         Copy-Item -LiteralPath $dll -Destination $backup
     }
@@ -87,7 +95,7 @@ try {
     [IO.File]::Move($windowCandidate,$windowExe,$true)
     Copy-Item -LiteralPath (Join-Path $source 'Sonar-Output-Settings.ps1') -Destination $settings -Force
 } finally { [IO.File]::Delete($windowCandidate) }
-& (Join-Path $source 'Install-ClientPatch.ps1') -StateDirectory $settings
+& $clientInstaller -StateDirectory $settings
 $entry = Join-Path ([Environment]::GetFolderPath('Programs')) 'Sonar Output Settings.lnk'
 $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($entry)
 $shortcut.TargetPath = $windowExe
